@@ -1,7 +1,7 @@
 
 const COUNT = 8;
-const BAR_W = 12;
-const BAR_H = 75;
+const BAR_W = 7;
+const BAR_H = 38;
 
 let birds = [];
 let ground;
@@ -43,6 +43,7 @@ function draw() {
     } else {
       updateBird(b);
     }
+
     drawBird(b);
   }
 
@@ -50,13 +51,17 @@ function draw() {
   strokeWeight(1);
   line(0, ground, width, ground);
 
+  // 鳥の声
   if (soundStarted && millis() > nextChirp) {
     playChirp();
-    nextChirp = millis() + random(3500, 7500);
+    nextChirp = millis() + random(2500, 6000);
   }
 }
 
-// 鳥の通常動作
+// -------------------------
+// 鳥のついばみ・警戒・静止
+// -------------------------
+
 function updateBird(b) {
   b.timer -= deltaTime;
 
@@ -74,7 +79,7 @@ function updateBird(b) {
   else if (b.state === "peckDown") {
     b.depth = lerp(b.depth, BAR_H * 0.45, 0.25);
 
-    if (abs(b.depth - BAR_H * 0.45) < 0.5) {
+    if (abs(b.depth - BAR_H * 0.45) < 0.3) {
       b.depth = BAR_H * 0.45;
       b.state = "peckUp";
     }
@@ -83,7 +88,7 @@ function updateBird(b) {
   else if (b.state === "peckUp") {
     b.depth = lerp(b.depth, 0, 0.2);
 
-    if (b.depth < 0.5) {
+    if (b.depth < 0.3) {
       b.depth = 0;
       b.pecksLeft--;
 
@@ -117,7 +122,7 @@ function updateBird(b) {
   else if (b.state === "alertDown") {
     b.lift = lerp(b.lift, 0, 0.07);
 
-    if (b.lift < 0.5) {
+    if (b.lift < 0.3) {
       b.lift = 0;
       b.state = "rest";
       b.timer = random(2500, 7000);
@@ -130,7 +135,10 @@ function startPeck(b) {
   b.depth = 0;
 }
 
-// 10〜20秒ごとに1〜2本が飛び立つ
+// -------------------------
+// 1〜2本の飛び立ち
+// -------------------------
+
 function updateFlights() {
   let now = millis();
   let flying = birds.some(b => b.flight !== null);
@@ -173,12 +181,13 @@ function updateFlight(b) {
   let elapsed = now - f.start;
 
   const riseTime = 1900;
-  const hoverTime = 1100;
+  const hoverTime = 1300;
   const fallTime = 2100;
 
   if (elapsed < riseTime) {
     b.lift = lerp(
-      f.from, f.to,
+      f.from,
+      f.to,
       easeInOut(elapsed / riseTime)
     );
   }
@@ -188,7 +197,10 @@ function updateFlight(b) {
   }
 
   else if (elapsed < riseTime + hoverTime + fallTime) {
-    let t = (elapsed - riseTime - hoverTime) / fallTime;
+    let t = (
+      elapsed - riseTime - hoverTime
+    ) / fallTime;
+
     b.lift = lerp(f.to, 0, easeInOut(t));
   }
 
@@ -206,7 +218,10 @@ function easeInOut(t) {
     : 1 - pow(-2 * t + 2, 3) / 2;
 }
 
-// 黒い直角の棒
+// -------------------------
+// 描画
+// -------------------------
+
 function drawBird(b) {
   noStroke();
   fill(0);
@@ -221,7 +236,11 @@ function drawBird(b) {
   );
 }
 
+// -------------------------
 // 鳥の声
+// タップして音声開始
+// -------------------------
+
 function touchStarted() {
   startSound();
   return false;
@@ -232,7 +251,12 @@ function mousePressed() {
 }
 
 function startSound() {
-  if (soundStarted) return;
+  if (soundStarted) {
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+    return;
+  }
 
   const AudioClass =
     window.AudioContext || window.webkitAudioContext;
@@ -241,7 +265,7 @@ function startSound() {
   audioContext.resume();
 
   soundStarted = true;
-  nextChirp = millis() + 500;
+  nextChirp = millis() + 300;
 }
 
 function playChirp() {
@@ -249,42 +273,63 @@ function playChirp() {
 
   const now = audioContext.currentTime;
 
-  function note(start, frequency, duration) {
-    let osc = audioContext.createOscillator();
-    let gain = audioContext.createGain();
+  function birdNote(delay, frequency, duration, volume) {
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
 
     osc.type = "sine";
-    osc.frequency.setValueAtTime(frequency, start);
-    osc.frequency.exponentialRampToValueAtTime(
-      frequency * 1.3,
-      start + duration * 0.5
+
+    osc.frequency.setValueAtTime(
+      frequency,
+      now + delay
     );
 
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(
-      0.025, start + 0.025
+    osc.frequency.exponentialRampToValueAtTime(
+      frequency * 1.35,
+      now + delay + duration * 0.45
     );
+
+    gain.gain.setValueAtTime(
+      0.0001,
+      now + delay
+    );
+
+    gain.gain.linearRampToValueAtTime(
+      volume,
+      now + delay + 0.015
+    );
+
     gain.gain.exponentialRampToValueAtTime(
-      0.0001, start + duration
+      0.0001,
+      now + delay + duration
     );
 
     osc.connect(gain);
     gain.connect(audioContext.destination);
 
-    osc.start(start);
-    osc.stop(start + duration);
+    osc.start(now + delay);
+    osc.stop(now + delay + duration);
   }
 
-  note(now, random(1900, 2600), 0.16);
+  // 1〜3音の不規則なさえずり
+  birdNote(0, random(2200, 2900), 0.12, 0.09);
 
-  if (random() < 0.35) {
-    note(now + 0.22, random(2100, 2800), 0.13);
+  if (random() < 0.7) {
+    birdNote(0.17, random(2600, 3400), 0.10, 0.075);
+  }
+
+  if (random() < 0.3) {
+    birdNote(0.34, random(2100, 2800), 0.13, 0.07);
   }
 }
 
+// -------------------------
+// 画面サイズ対応
+// -------------------------
+
 function windowResized() {
-  // 縦長比率を維持して表示
   let w = min(windowWidth, windowHeight * 9 / 16);
+
   resizeCanvas(w, w * 16 / 9);
 
   ground = height * 0.78;
