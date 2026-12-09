@@ -1,7 +1,7 @@
 
 const COUNT = 8;
 const BAR_W = 7;
-const BAR_H = 38;
+const BAR_H = 76;
 
 let birds = [];
 let ground;
